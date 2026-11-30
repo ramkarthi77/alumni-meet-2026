@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { signOut } from 'next-auth/react'
 import { CLASS_BATCH_OPTIONS, GROUP_OPTIONS } from '@/lib/validation'
+import ImportMembersModal from '@/components/dashboard/ImportMembersModal'
 
 interface Member {
   phoneNumber: string
@@ -69,6 +70,7 @@ export default function DashboardPage() {
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
   const [tab, setTab] = useState<'list' | 'edit'>('list')
+  const [showImport, setShowImport] = useState(false)
   const [smsBalance, setSmsBalance] = useState<{ balance: number | null; low: boolean } | null>(null)
   const [statusFilter, setStatusFilter] = useState<'' | 'PENDING' | 'COMPLETED'>('')
 
@@ -187,13 +189,19 @@ export default function DashboardPage() {
             <h1 className="text-white font-bold text-lg">Alumni Meet 2026 · Organizer</h1>
             <p className="text-white/70 text-xs">DVC Higher Secondary School, Srimushnam</p>
           </div>
-          <button onClick={async () => {
-              await signOut({ redirect: false })
-              window.location.href = '/organizer/login'
-            }}
-            className="text-white/70 hover:text-white text-sm border border-white/30 rounded-lg px-3 py-1.5">
-            Sign out
-          </button>
+          <div className="flex items-center gap-2">
+            <a href="https://alumni-meet-2026-chi.vercel.app/" target="_blank" rel="noopener noreferrer"
+              className="text-[#c9a84c] hover:text-white text-sm border border-[#c9a84c]/50 rounded-lg px-3 py-1.5">
+              📝 Registration link
+            </a>
+            <button onClick={async () => {
+                await signOut({ redirect: false })
+                window.location.href = '/organizer/login'
+              }}
+              className="text-white/70 hover:text-white text-sm border border-white/30 rounded-lg px-3 py-1.5">
+              Sign out
+            </button>
+          </div>
         </div>
       </div>
 
@@ -260,11 +268,27 @@ export default function DashboardPage() {
               ✏️ Edit: {selected.name.split(' ')[0]}
             </button>
           )}
-          <a href="/api/dashboard/export" download
-            className="ml-auto px-5 py-2 rounded-xl text-sm font-medium border border-[#155e36] text-[#155e36] bg-white hover:bg-[#e8f5ee] transition-colors flex items-center gap-1.5">
-            ⬇️ Export CSV
-          </a>
+          <div className="ml-auto flex gap-2">
+            <button onClick={() => setShowImport(true)}
+              className="px-5 py-2 rounded-xl text-sm font-medium border border-[#155e36] text-[#155e36] bg-white hover:bg-[#e8f5ee] transition-colors flex items-center gap-1.5">
+              ⬆️ Import Excel
+            </button>
+            <a href="/api/dashboard/export" download
+              className="px-5 py-2 rounded-xl text-sm font-medium border border-[#155e36] text-[#155e36] bg-white hover:bg-[#e8f5ee] transition-colors flex items-center gap-1.5">
+              ⬇️ Export CSV
+            </a>
+          </div>
         </div>
+
+        {showImport && (
+          <ImportMembersModal
+            onClose={() => setShowImport(false)}
+            onImported={() => {
+              loadMembers(1, '', '')
+              fetch('/api/dashboard/stats').then(r => r.json()).then(setStats).catch(() => {})
+            }}
+          />
+        )}
 
         {/* Members List Tab */}
         {tab === 'list' && (

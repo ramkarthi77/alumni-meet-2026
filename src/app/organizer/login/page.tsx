@@ -74,8 +74,16 @@ export default function OrganizerLoginPage() {
           </Button>
         </form>
 
-        <div className="px-8 pb-6 text-center">
-          <a href="/" className="text-xs text-gray-400 hover:text-gray-600 hover:underline">
+        <div className="px-8 pb-6 text-center space-y-2">
+          <p className="text-xs text-gray-500">
+            New alumni?{' '}
+            <a href="https://alumni-meet-2026-chi.vercel.app/"
+              target="_blank" rel="noopener noreferrer"
+              className="font-semibold text-[#155e36] hover:underline">
+              Register here
+            </a>
+          </p>
+          <a href="/" className="block text-xs text-gray-400 hover:text-gray-600 hover:underline">
             ← Back to registration
           </a>
         </div>
