@@ -41,6 +41,7 @@ export default function OrganizerGuard({ children }: { children: React.ReactNode
             <div className="hidden sm:flex gap-4">
               <NavLink href="/organizer/dashboard" label="Dashboard" />
               <NavLink href="/organizer/members"   label="Members" />
+              <NavLink href="/organizer/expenses"  label="Expenses" />
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -61,6 +62,7 @@ export default function OrganizerGuard({ children }: { children: React.ReactNode
         <div className="sm:hidden flex px-4 pb-2 gap-4">
           <NavLink href="/organizer/dashboard" label="Dashboard" />
           <NavLink href="/organizer/members"   label="Members" />
+          <NavLink href="/organizer/expenses"  label="Expenses" />
         </div>
       </nav>
 

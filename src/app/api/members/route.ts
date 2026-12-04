@@ -5,11 +5,7 @@ import { requireAuth } from '@/lib/auth/session'
 import { rateLimit, getClientIP } from '@/lib/rateLimit'
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library'
 import { sendFailedRegistrationAlert } from '@/lib/email'
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type MemberWhere = any
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type MemberOrderBy = any
+import { buildMemberWhere, buildMemberOrderBy } from '@/lib/memberQuery'
 
 // ─── POST /api/members — public registration ──────────────────────────────────
 export async function POST(req: NextRequest) {
@@ -64,6 +60,7 @@ export async function POST(req: NextRequest) {
         dateOfBirth:        parsed.data.dateOfBirth ? new Date(parsed.data.dateOfBirth) : null,
         marriageAnniversary: parsed.data.marriageAnniversary ? new Date(parsed.data.marriageAnniversary) : null,
         profession:         parsed.data.profession || null,
+        location:           parsed.data.location || null,
       },
     })
 
@@ -74,6 +71,7 @@ export async function POST(req: NextRequest) {
         name:               member.name,
         classBatch:         member.classBatch,
         group:              member.group,
+        location:           member.location,
         numberOfAdults:     member.numberOfAdults,
         numberOfKids:       member.numberOfKids,
         contributionAmount: member.contributionAmount.toString(),
@@ -111,35 +109,9 @@ export async function GET(req: NextRequest) {
 
   const q = qParsed.data
   const skip = (q.page - 1) * q.limit
-  const where: MemberWhere = {}
+  const where   = buildMemberWhere(q)
+  const orderBy = buildMemberOrderBy(q)
 
-  if (q.search) {
-    where.OR = [
-      { name:        { contains: q.search, mode: 'insensitive' } },
-      { phoneNumber: { contains: q.search } },
-      { classBatch:  { contains: q.search, mode: 'insensitive' } },
-    ]
-  }
-  if (q.classBatch) {
-    where.classBatch = { equals: q.classBatch, mode: 'insensitive' }
-  }
-  if (q.hasContribution === 'yes') {
-    where.contributionAmount = { gt: 0 }
-  } else if (q.hasContribution === 'no') {
-    where.contributionAmount = { equals: 0 }
-  }
-  if (q.paymentStatus) {
-    where.paymentStatus = q.paymentStatus
-  }
-  if (q.minAmount !== undefined || q.maxAmount !== undefined) {
-    where.contributionAmount = {
-      ...(where.contributionAmount as object),
-      ...(q.minAmount !== undefined ? { gte: q.minAmount } : {}),
-      ...(q.maxAmount !== undefined ? { lte: q.maxAmount } : {}),
-    }
-  }
-
-  const orderBy: MemberOrderBy = { [q.sortBy]: q.sortDir }
 
   const [members, total] = await Promise.all([
     prisma.member.findMany({ where, orderBy, skip, take: q.limit }),
@@ -147,8 +119,7 @@ export async function GET(req: NextRequest) {
   ])
 
   return NextResponse.json({
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    members: members.map((m: any) => ({
+    members: members.map(m => ({
       phoneNumber:        m.phoneNumber,
       name:               m.name,
       classBatch:         m.classBatch,
@@ -162,6 +133,7 @@ export async function GET(req: NextRequest) {
       dateOfBirth:        m.dateOfBirth,
       marriageAnniversary: m.marriageAnniversary,
       profession:         m.profession,
+      location:           m.location,
       createdAt:          m.createdAt,
       updatedAt:          m.updatedAt,
     })),

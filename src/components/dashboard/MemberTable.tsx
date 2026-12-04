@@ -6,6 +6,7 @@ import Pagination from '@/components/ui/Pagination'
 import MemberDetailModal from './MemberDetailModal'
 import { formatINR, formatDate } from '@/lib/format'
 import type { Member } from '@/types/member'
+import { CLASS_BATCH_OPTIONS, GROUP_OPTIONS, type MemberSortField } from '@/lib/validation'
 
 interface MembersResponse {
   members: Member[]
@@ -15,12 +16,14 @@ interface MembersResponse {
   pages: number
 }
 
-type SortField = 'name' | 'classBatch' | 'contributionAmount' | 'numberOfAdults' | 'createdAt'
+type SortField = MemberSortField
 type SortDir   = 'asc' | 'desc'
 
 interface FilterState {
   search: string
   classBatch: string
+  group: string
+  location: string
   hasContribution: 'all' | 'yes' | 'no'
   minAmount: string
   maxAmount: string
@@ -31,7 +34,7 @@ interface FilterState {
 }
 
 const defaultFilters: FilterState = {
-  search: '', classBatch: '', hasContribution: 'all',
+  search: '', classBatch: '', group: '', location: '', hasContribution: 'all',
   minAmount: '', maxAmount: '',
   sortBy: 'createdAt', sortDir: 'desc', page: 1, limit: 20,
 }
@@ -44,26 +47,34 @@ export default function MemberTable({ refreshKey }: { refreshKey?: number }) {
   const [selected, setSelected] = useState<Member | null>(null)
   const [exporting, setExporting] = useState(false)
 
+  /** Same filters and sort for the list and the CSV export. */
+  const filterQuery = useCallback(() => {
+    const q = new URLSearchParams()
+    q.set('sortBy', filters.sortBy)
+    q.set('sortDir', filters.sortDir)
+    if (filters.search)          q.set('search', filters.search)
+    if (filters.classBatch)      q.set('classBatch', filters.classBatch)
+    if (filters.group)           q.set('group', filters.group)
+    if (filters.location.trim()) q.set('location', filters.location.trim())
+    if (filters.hasContribution !== 'all') q.set('hasContribution', filters.hasContribution)
+    if (filters.minAmount)       q.set('minAmount', filters.minAmount)
+    if (filters.maxAmount)       q.set('maxAmount', filters.maxAmount)
+    return q
+  }, [filters])
+
   const fetchMembers = useCallback(async () => {
     setLoading(true); setError('')
     try {
-      const q = new URLSearchParams()
+      const q = filterQuery()
       q.set('page', String(filters.page))
       q.set('limit', String(filters.limit))
-      q.set('sortBy', filters.sortBy)
-      q.set('sortDir', filters.sortDir)
-      if (filters.search)         q.set('search', filters.search)
-      if (filters.classBatch)     q.set('classBatch', filters.classBatch)
-      if (filters.hasContribution !== 'all') q.set('hasContribution', filters.hasContribution)
-      if (filters.minAmount)      q.set('minAmount', filters.minAmount)
-      if (filters.maxAmount)      q.set('maxAmount', filters.maxAmount)
 
       const res = await fetch(`/api/members?${q.toString()}`)
       if (!res.ok) { setError('Failed to load members.'); return }
       setData(await res.json())
     } catch { setError('Network error.') }
     finally   { setLoading(false) }
-  }, [filters, refreshKey])
+  }, [filters, filterQuery, refreshKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { fetchMembers() }, [fetchMembers])
 
@@ -87,11 +98,7 @@ export default function MemberTable({ refreshKey }: { refreshKey?: number }) {
   async function handleExport() {
     setExporting(true)
     try {
-      const q = new URLSearchParams()
-      if (filters.search)         q.set('search', filters.search)
-      if (filters.classBatch)     q.set('classBatch', filters.classBatch)
-      if (filters.hasContribution !== 'all') q.set('hasContribution', filters.hasContribution)
-      const res = await fetch(`/api/export?${q.toString()}`)
+      const res = await fetch(`/api/export?${filterQuery().toString()}`)
       if (!res.ok) { alert('Export failed.'); return }
       const blob = await res.blob()
       const url  = URL.createObjectURL(blob)
@@ -126,12 +133,14 @@ export default function MemberTable({ refreshKey }: { refreshKey?: number }) {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <input
           type="search"
-          placeholder="Search by name, phone, batch…"
+          aria-label="Search members"
+          placeholder="Search name, phone, location, group, class or amount…"
           value={filters.search}
           onChange={e => setFilter('search')(e.target.value)}
-          className="rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c] col-span-1 lg:col-span-2"
+          className="rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c] col-span-1 sm:col-span-2"
         />
         <select
+          aria-label="Contribution"
           value={filters.hasContribution}
           onChange={e => setFilter('hasContribution')(e.target.value)}
           className="rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c]"
@@ -152,6 +161,50 @@ export default function MemberTable({ refreshKey }: { refreshKey?: number }) {
           </svg>
           Export CSV
         </Button>
+
+        <select
+          aria-label="Class"
+          value={filters.classBatch}
+          onChange={e => setFilter('classBatch')(e.target.value)}
+          className="rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c]"
+        >
+          <option value="">All classes</option>
+          {CLASS_BATCH_OPTIONS.map(c => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <select
+          aria-label="Group"
+          value={filters.group}
+          onChange={e => setFilter('group')(e.target.value)}
+          className="rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c]"
+        >
+          <option value="">All groups</option>
+          {GROUP_OPTIONS.map(g => <option key={g} value={g}>{g}</option>)}
+        </select>
+        <input
+          type="text"
+          aria-label="Location"
+          placeholder="Location, e.g. Chennai"
+          value={filters.location}
+          onChange={e => setFilter('location')(e.target.value)}
+          className="rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c]"
+        />
+        <div className="flex items-center gap-1.5">
+          <input
+            type="number" min={0} inputMode="numeric"
+            aria-label="Minimum amount" placeholder="Min ₹"
+            value={filters.minAmount}
+            onChange={e => setFilter('minAmount')(e.target.value)}
+            className="w-full min-w-0 rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c]"
+          />
+          <span className="text-gray-400 text-sm">–</span>
+          <input
+            type="number" min={0} inputMode="numeric"
+            aria-label="Maximum amount" placeholder="Max ₹"
+            value={filters.maxAmount}
+            onChange={e => setFilter('maxAmount')(e.target.value)}
+            className="w-full min-w-0 rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c]"
+          />
+        </div>
       </div>
 
       {error && (
@@ -166,6 +219,8 @@ export default function MemberTable({ refreshKey }: { refreshKey?: number }) {
               {[
                 { label: 'Name',         field: 'name' as SortField },
                 { label: 'Class / Batch',field: 'classBatch' as SortField },
+                { label: 'Group',        field: 'group' as SortField },
+                { label: 'Location',     field: 'location' as SortField },
                 { label: 'Contribution', field: 'contributionAmount' as SortField },
                 { label: 'Payment',      field: null },
                 { label: 'Adults',       field: 'numberOfAdults' as SortField },
@@ -174,10 +229,17 @@ export default function MemberTable({ refreshKey }: { refreshKey?: number }) {
               ].map(col => (
                 <th
                   key={col.label}
-                  className={`px-4 py-3 text-left ${col.field ? 'cursor-pointer hover:bg-gray-100 select-none' : ''}`}
-                  onClick={() => col.field && toggleSort(col.field)}
+                  scope="col"
+                  className="px-4 py-3 text-left"
+                  aria-sort={col.field && filters.sortBy === col.field
+                    ? (filters.sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
                 >
-                  {col.label} {col.field && <span className="text-gray-400">{sortIcon(col.field)}</span>}
+                  {col.field ? (
+                    <button type="button" onClick={() => toggleSort(col.field!)}
+                      className="inline-flex items-center gap-1 uppercase tracking-wide hover:text-gray-900">
+                      {col.label} <span className={filters.sortBy === col.field ? 'text-[#155e36]' : 'text-gray-400'}>{sortIcon(col.field)}</span>
+                    </button>
+                  ) : col.label}
                 </th>
               ))}
             </tr>
@@ -186,7 +248,7 @@ export default function MemberTable({ refreshKey }: { refreshKey?: number }) {
             {loading
               ? Array.from({ length: 5 }).map((_, i) => (
                   <tr key={i}>
-                    {Array.from({ length: 6 }).map((_, j) => (
+                    {Array.from({ length: 9 }).map((_, j) => (
                       <td key={j} className="px-4 py-3">
                         <div className="h-4 bg-gray-100 rounded animate-pulse" />
                       </td>
@@ -196,7 +258,7 @@ export default function MemberTable({ refreshKey }: { refreshKey?: number }) {
               : data?.members.length === 0
               ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-12 text-center text-gray-400">
+                    <td colSpan={9} className="px-4 py-12 text-center text-gray-400">
                       No members found. Try adjusting your search or filters.
                     </td>
                   </tr>
@@ -206,6 +268,10 @@ export default function MemberTable({ refreshKey }: { refreshKey?: number }) {
                     <td className="px-4 py-3 font-medium text-gray-900">{m.name}</td>
                     <td className="px-4 py-3">
                       <Badge color="green">{m.classBatch}</Badge>
+                    </td>
+                    <td className="px-4 py-3 text-gray-700">{m.group || <span className="text-gray-300">—</span>}</td>
+                    <td className="px-4 py-3 text-gray-700 max-w-[180px] truncate" title={m.location ?? undefined}>
+                      {m.location || <span className="text-gray-300">—</span>}
                     </td>
                     <td className={`px-4 py-3 font-medium ${Number(m.contributionAmount) > 0 ? 'text-[#155e36]' : 'text-gray-400'}`}>
                       {formatINR(m.contributionAmount)}
@@ -250,7 +316,11 @@ export default function MemberTable({ refreshKey }: { refreshKey?: number }) {
                 <div className="flex items-start justify-between mb-2">
                   <div>
                     <p className="font-semibold text-gray-900">{m.name}</p>
-                    <Badge color="green" className="mt-1">{m.classBatch}</Badge>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                      <Badge color="green">{m.classBatch}</Badge>
+                      {m.group && <Badge color="gold">Group {m.group}</Badge>}
+                    </div>
+                    {m.location && <p className="text-xs text-gray-500 mt-1">📍 {m.location}</p>}
                   </div>
                   <Button variant="ghost" size="sm" onClick={() => setSelected(m)}>View</Button>
                 </div>

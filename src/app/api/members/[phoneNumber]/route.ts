@@ -32,6 +32,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
     dateOfBirth:         member.dateOfBirth,
     marriageAnniversary: member.marriageAnniversary,
     profession:          member.profession,
+    location:            member.location,
     createdAt:           member.createdAt,
     updatedAt:           member.updatedAt,
   })
@@ -73,6 +74,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (d.email               !== undefined) updateData.email              = d.email || null
   if (d.spouseName          !== undefined) updateData.spouseName         = d.spouseName || null
   if (d.profession          !== undefined) updateData.profession         = d.profession || null
+  if (d.location            !== undefined) updateData.location           = d.location || null
   if (d.dateOfBirth         !== undefined) updateData.dateOfBirth        = d.dateOfBirth ? new Date(d.dateOfBirth) : null
   if (d.marriageAnniversary !== undefined) updateData.marriageAnniversary = d.marriageAnniversary ? new Date(d.marriageAnniversary) : null
 
@@ -87,6 +89,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
           name:               existing.name,
           classBatch:         existing.classBatch,
           group:              existing.group,
+          location:           existing.location,
           numberOfAdults:     existing.numberOfAdults,
           numberOfKids:       existing.numberOfKids,
           contributionAmount: existing.contributionAmount.toString(),
@@ -110,6 +113,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     dateOfBirth:         updated.dateOfBirth,
     marriageAnniversary: updated.marriageAnniversary,
     profession:          updated.profession,
+    location:            updated.location,
     createdAt:           updated.createdAt,
     updatedAt:           updated.updatedAt,
   })

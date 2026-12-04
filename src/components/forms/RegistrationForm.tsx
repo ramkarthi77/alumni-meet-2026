@@ -71,7 +71,7 @@ interface FD {
   classBatch: string; group: string
   numberOfAdults: string; numberOfKids: string; contributionAmount: string
   email: string; spouseName: string; dateOfBirth: string
-  marriageAnniversary: string; profession: string
+  marriageAnniversary: string; profession: string; location: string
 }
 interface FE {
   name?: string; phone?: string; otp?: string; classBatch?: string
@@ -81,7 +81,7 @@ interface FE {
 const initForm: FD = {
   name: '', countryCode: '+91', localPhone: '', classBatch: '', group: '',
   numberOfAdults: '1', numberOfKids: '0', contributionAmount: '0',
-  email: '', spouseName: '', dateOfBirth: '', marriageAnniversary: '', profession: '',
+  email: '', spouseName: '', dateOfBirth: '', marriageAnniversary: '', profession: '', location: '',
 }
 
 // ─── Close / Reset button ─────────────────────────────────────────────────────
@@ -315,6 +315,7 @@ export default function RegistrationForm() {
           dateOfBirth: form.dateOfBirth || null,
           marriageAnniversary: form.marriageAnniversary || null,
           profession: form.profession.trim() || null,
+          location: form.location.trim() || null,
         }),
       })
       const data = await res.json()
@@ -629,18 +630,29 @@ export default function RegistrationForm() {
         </div>
       </div>
 
+      {/* Location */}
+      <div>
+        <Label en="Location" ta="தற்போதைய ஊர்" />
+        <div className="relative">
+          <input type="text" placeholder="Chennai, Bengaluru, Dubai…"
+            value={form.location} onChange={set('location')} maxLength={200}
+            autoComplete="address-level2" tabIndex={10} className={inputCls()} />
+          {hasMic && <MicBtn onResult={voice('location')} />}
+        </div>
+      </div>
+
       {/* DOB + Anniversary */}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <Label en="Date of Birth" ta="பிறந்த தேதி" />
           <input type="date" value={form.dateOfBirth} onChange={set('dateOfBirth')}
-            max={new Date().toISOString().split('T')[0]} tabIndex={10}
+            max={new Date().toISOString().split('T')[0]} tabIndex={11}
             className="w-full rounded-xl border border-gray-300 px-3 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c] bg-white" />
         </div>
         <div>
           <Label en="Anniversary" ta="திருமண நாள்" />
           <input type="date" value={form.marriageAnniversary} onChange={set('marriageAnniversary')}
-            max={new Date().toISOString().split('T')[0]} tabIndex={11}
+            max={new Date().toISOString().split('T')[0]} tabIndex={12}
             className="w-full rounded-xl border border-gray-300 px-3 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c] bg-white" />
         </div>
       </div>
@@ -659,7 +671,7 @@ export default function RegistrationForm() {
         const digits = form.localPhone.replace(/\D/g, '')
         const c = COUNTRIES.find(x => x.code === form.countryCode) ?? COUNTRIES[0]
         return digits.length < c.maxLen || !!errors.phone || phoneChecking
-      })())} tabIndex={12}>
+      })())} tabIndex={13}>
         {submitted ? 'பதிவு செய்யப்பட்டது! ✓' : 'Submit Registration · பதிவு செய்க'}
       </Button>
 

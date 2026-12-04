@@ -22,6 +22,7 @@ export default function EditMemberForm({ member, onSuccess, onCancel }: EditMemb
     numberOfKids:      String(member.numberOfKids),
     contributionAmount: String(member.contributionAmount),
     paymentStatus:     member.paymentStatus as 'PENDING' | 'COMPLETED',
+    location:          member.location ?? '',
   })
   const [errors, setErrors]   = useState<Record<string, string>>({})
   const [confirm, setConfirm] = useState(false)
@@ -65,6 +66,7 @@ export default function EditMemberForm({ member, onSuccess, onCancel }: EditMemb
           numberOfKids:      parseInt(form.numberOfKids) || 0,
           contributionAmount: parseFloat(form.contributionAmount) || 0,
           paymentStatus:     form.paymentStatus,
+          location:          form.location.trim() || null,
         }),
       })
       const data = await res.json()
@@ -101,6 +103,13 @@ export default function EditMemberForm({ member, onSuccess, onCancel }: EditMemb
           error={errors.classBatch}
           options={classBatchOptions}
           required
+        />
+        <Input
+          label="Location"
+          value={form.location}
+          onChange={set('location')}
+          maxLength={200}
+          placeholder="Chennai, Bengaluru, Dubai…"
         />
         <Input
           label="Number of Adults"

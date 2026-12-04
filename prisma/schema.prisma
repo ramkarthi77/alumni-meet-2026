@@ -28,6 +28,7 @@ model Member {
   dateOfBirth         DateTime?     @db.Timestamptz
   marriageAnniversary DateTime?     @db.Timestamptz
   profession          String?
+  location            String?
   createdAt           DateTime      @default(now()) @db.Timestamptz
   updatedAt           DateTime      @updatedAt @db.Timestamptz
 
@@ -36,6 +37,7 @@ model Member {
   @@index([name])
   @@index([classBatch])
   @@index([contributionAmount])
+  @@index([location])
   @@map("members")
 }
 
@@ -50,6 +52,7 @@ model Organizer {
   lastLoginAt  DateTime? @db.Timestamptz
 
   auditLogs AuditLog[]
+  expenses  Expense[]
 
   @@map("organizers")
 }
@@ -83,4 +86,53 @@ model AuditLog {
   @@index([targetPhone])
   @@index([organizerId])
   @@map("audit_logs")
+}
+
+// ─── Expense Category ─────────────────────────────────────────────────────────
+// Organizers pick from this list and can add new entries from the expense form.
+model ExpenseCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now()) @db.Timestamptz
+
+  expenses Expense[]
+
+  @@map("expense_categories")
+}
+
+// ─── Expense ──────────────────────────────────────────────────────────────────
+// Every expense is deducted from the paid amount (members with paymentStatus COMPLETED).
+model Expense {
+  id          String   @id @default(cuid())
+  categoryId  String
+  amount      Decimal  @db.Decimal(12, 2)
+  date        DateTime @db.Date
+  purpose     String
+  location    String?
+  createdById String
+  createdAt   DateTime @default(now()) @db.Timestamptz
+  updatedAt   DateTime @updatedAt @db.Timestamptz
+
+  category  ExpenseCategory @relation(fields: [categoryId], references: [id])
+  createdBy Organizer       @relation(fields: [createdById], references: [id])
+  bill      ExpenseBill?
+
+  @@index([date])
+  @@index([categoryId])
+  @@map("expenses")
+}
+
+// ─── Expense Bill ─────────────────────────────────────────────────────────────
+// Uploaded bill/receipt, kept in its own table so listing expenses never loads file bytes.
+model ExpenseBill {
+  expenseId   String   @id
+  fileName    String
+  contentType String
+  size        Int
+  data        Bytes
+  uploadedAt  DateTime @default(now()) @db.Timestamptz
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+
+  @@map("expense_bills")
 }
