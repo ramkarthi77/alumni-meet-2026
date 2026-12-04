@@ -94,6 +94,7 @@ export async function POST(req: NextRequest) {
             dateOfBirth:        data.dateOfBirth ? new Date(data.dateOfBirth) : null,
             marriageAnniversary: data.marriageAnniversary ? new Date(data.marriageAnniversary) : null,
             profession:         data.profession || null,
+            location:           data.location || null,
           },
         }),
         prisma.auditLog.create({

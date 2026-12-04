@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
 import { signOut } from 'next-auth/react'
-import { CLASS_BATCH_OPTIONS, GROUP_OPTIONS } from '@/lib/validation'
+import { CLASS_BATCH_OPTIONS, GROUP_OPTIONS, type MemberSortField } from '@/lib/validation'
 import ImportMembersModal from '@/components/dashboard/ImportMembersModal'
 
 interface Member {
@@ -18,7 +18,56 @@ interface Member {
   dateOfBirth?: string | null
   marriageAnniversary?: string | null
   profession?: string | null
+  location?: string | null
   createdAt?: string
+}
+
+type StatusFilter = '' | 'PENDING' | 'COMPLETED'
+
+interface ListFilters {
+  search: string
+  classBatch: string
+  group: string
+  location: string
+  minAmount: string
+  maxAmount: string
+  paymentStatus: StatusFilter
+  sortBy: MemberSortField
+  sortDir: 'asc' | 'desc'
+}
+
+const DEFAULT_FILTERS: ListFilters = {
+  search: '', classBatch: '', group: '', location: '', minAmount: '', maxAmount: '',
+  paymentStatus: '', sortBy: 'createdAt', sortDir: 'desc',
+}
+
+const SORT_OPTIONS: { value: MemberSortField; label: string }[] = [
+  { value: 'createdAt',          label: 'Registered date' },
+  { value: 'name',               label: 'Name' },
+  { value: 'contributionAmount', label: 'Amount' },
+  { value: 'location',           label: 'Location' },
+  { value: 'group',              label: 'Group' },
+  { value: 'classBatch',         label: 'Class' },
+]
+
+/** Words for the direction button, so "A → Z" reads right for text and "Low → High" for amounts. */
+/** Query string for the list API and the CSV export, so both show the same members in the same order. */
+function filterParams(f: ListFilters) {
+  const params = new URLSearchParams({ sortBy: f.sortBy, sortDir: f.sortDir })
+  if (f.search.trim())   params.set('search', f.search.trim())
+  if (f.classBatch)      params.set('classBatch', f.classBatch)
+  if (f.group)           params.set('group', f.group)
+  if (f.location.trim()) params.set('location', f.location.trim())
+  if (f.minAmount)       params.set('minAmount', f.minAmount)
+  if (f.maxAmount)       params.set('maxAmount', f.maxAmount)
+  if (f.paymentStatus)   params.set('paymentStatus', f.paymentStatus)
+  return params
+}
+
+function dirLabel(sortBy: MemberSortField, dir: 'asc' | 'desc') {
+  if (sortBy === 'contributionAmount') return dir === 'asc' ? 'Low → High' : 'High → Low'
+  if (sortBy === 'createdAt')          return dir === 'asc' ? 'Oldest first' : 'Newest first'
+  return dir === 'asc' ? 'A → Z' : 'Z → A'
 }
 
 interface Stats {
@@ -59,7 +108,9 @@ function StatCard({ icon, label, value, sub, sub2 }: { icon: string; label: stri
 
 export default function DashboardPage() {
   const [stats, setStats] = useState<Stats | null>(null)
-  const [query, setQuery] = useState('')
+  // `draft` is what is typed in the filter boxes; `applied` is what the list currently shows.
+  const [draft, setDraft]     = useState<ListFilters>(DEFAULT_FILTERS)
+  const [applied, setApplied] = useState<ListFilters>(DEFAULT_FILTERS)
   const [members, setMembers] = useState<Member[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -72,7 +123,6 @@ export default function DashboardPage() {
   const [tab, setTab] = useState<'list' | 'edit'>('list')
   const [showImport, setShowImport] = useState(false)
   const [smsBalance, setSmsBalance] = useState<{ balance: number | null; low: boolean } | null>(null)
-  const [statusFilter, setStatusFilter] = useState<'' | 'PENDING' | 'COMPLETED'>('')
 
   // Load stats
   useEffect(() => {
@@ -91,12 +141,12 @@ export default function DashboardPage() {
   }, [])
 
   // Load members
-  const loadMembers = useCallback(async (p = 1, q = query, sf = statusFilter) => {
+  const loadMembers = useCallback(async (p = 1, f: ListFilters = applied) => {
     setLoading(true)
     try {
-      const params = new URLSearchParams({ page: String(p), limit: '50', sortBy: 'createdAt', sortDir: 'desc' })
-      if (q.trim()) params.set('search', q.trim())
-      if (sf) params.set('paymentStatus', sf)
+      const params = filterParams(f)
+      params.set('page', String(p))
+      params.set('limit', '50')
       const res = await fetch(`/api/members?${params}`)
       const data = await res.json()
       setMembers(data.members ?? [])
@@ -106,16 +156,28 @@ export default function DashboardPage() {
     } catch {
       setMsg({ type: 'err', text: 'Failed to load members.' })
     } finally { setLoading(false) }
-  }, [query, statusFilter])
+  }, [applied])
 
-  useEffect(() => { loadMembers(1, '', '') }, []) // initial load — all members
+  // Reload from page 1 whenever the applied filters or sort change (and on first load).
+  useEffect(() => { loadMembers(1, applied) }, [applied]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  function search() { loadMembers(1, query, statusFilter) }
+  /** Apply what is typed in the text boxes (search, location, amounts). */
+  function search() { setApplied(draft) }
 
-  function handleStatusFilter(sf: '' | 'PENDING' | 'COMPLETED') {
-    setStatusFilter(sf)
-    loadMembers(1, query, sf)
+  /** Dropdowns and buttons apply straight away. */
+  function applyNow(patch: Partial<ListFilters>) {
+    setDraft(d => ({ ...d, ...patch }))
+    setApplied(a => ({ ...a, ...patch }))
   }
+
+  function clearFilters() {
+    setDraft(d => ({ ...DEFAULT_FILTERS, sortBy: d.sortBy, sortDir: d.sortDir }))
+    setApplied(a => ({ ...DEFAULT_FILTERS, sortBy: a.sortBy, sortDir: a.sortDir }))
+  }
+
+  const hasFilters = (['search', 'classBatch', 'group', 'location', 'minAmount', 'maxAmount', 'paymentStatus'] as const)
+    .some(k => applied[k] !== '' || draft[k] !== '')
+  const textChanged = (['search', 'location', 'minAmount', 'maxAmount'] as const).some(k => draft[k] !== applied[k])
 
   function select(m: Member) {
     setSelected(m)
@@ -133,6 +195,7 @@ export default function DashboardPage() {
       dateOfBirth: toDateInput(m.dateOfBirth),
       marriageAnniversary: toDateInput(m.marriageAnniversary),
       profession: m.profession ?? '',
+      location: m.location ?? '',
     })
     setTab('edit')
   }
@@ -157,6 +220,7 @@ export default function DashboardPage() {
           dateOfBirth: form.dateOfBirth || null,
           marriageAnniversary: form.marriageAnniversary || null,
           profession: form.profession || null,
+          location: form.location || null,
         }),
       })
       if (res.ok) {
@@ -193,6 +257,10 @@ export default function DashboardPage() {
             <a href="https://alumni-meet-2026-chi.vercel.app/" target="_blank" rel="noopener noreferrer"
               className="text-[#c9a84c] hover:text-white text-sm border border-[#c9a84c]/50 rounded-lg px-3 py-1.5">
               📝 Registration link
+            </a>
+            <a href="/organizer/expenses"
+              className="text-[#c9a84c] hover:text-white text-sm border border-[#c9a84c]/50 rounded-lg px-3 py-1.5">
+              🧾 Expenses
             </a>
             <button onClick={async () => {
                 await signOut({ redirect: false })
@@ -273,7 +341,8 @@ export default function DashboardPage() {
               className="px-5 py-2 rounded-xl text-sm font-medium border border-[#155e36] text-[#155e36] bg-white hover:bg-[#e8f5ee] transition-colors flex items-center gap-1.5">
               ⬆️ Import Excel
             </button>
-            <a href="/api/dashboard/export" download
+            <a href={`/api/dashboard/export?${filterParams(applied)}`} download
+              title={hasFilters ? 'Exports only the members matching the current filters' : 'Exports all members'}
               className="px-5 py-2 rounded-xl text-sm font-medium border border-[#155e36] text-[#155e36] bg-white hover:bg-[#e8f5ee] transition-colors flex items-center gap-1.5">
               ⬇️ Export CSV
             </a>
@@ -284,7 +353,7 @@ export default function DashboardPage() {
           <ImportMembersModal
             onClose={() => setShowImport(false)}
             onImported={() => {
-              loadMembers(1, '', '')
+              loadMembers(1)
               fetch('/api/dashboard/stats').then(r => r.json()).then(setStats).catch(() => {})
             }}
           />
@@ -293,52 +362,115 @@ export default function DashboardPage() {
         {/* Members List Tab */}
         {tab === 'list' && (
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-            {/* Search bar */}
-            <div className="p-4 border-b border-gray-100 space-y-3">
-              <div className="flex gap-2">
+            {/* Search, filters and sort */}
+            <form className="p-4 border-b border-gray-100 space-y-3"
+              onSubmit={e => { e.preventDefault(); search() }}>
+              <div className="flex flex-wrap gap-2">
+                <label htmlFor="m-search" className="sr-only">Search members</label>
                 <input
-                  type="text"
-                  placeholder="Search by name or phone number..."
-                  value={query}
-                  onChange={e => setQuery(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && search()}
-                  className="flex-1 rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c]"
+                  id="m-search"
+                  type="search"
+                  placeholder="Search name, phone, location, group, class or amount…"
+                  value={draft.search}
+                  onChange={e => setDraft(d => ({ ...d, search: e.target.value }))}
+                  className="flex-[1_1_260px] min-w-0 rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c]"
                 />
-                <button onClick={search} disabled={loading}
-                  className="bg-[#155e36] hover:bg-[#1a7a44] text-white rounded-lg px-5 py-2.5 text-sm font-medium disabled:opacity-60">
+                <button type="submit" disabled={loading}
+                  className={`rounded-lg px-5 py-2.5 text-sm font-medium disabled:opacity-60 ${
+                    textChanged ? 'bg-[#c9a84c] hover:bg-[#b8963c] text-[#0d3321]' : 'bg-[#155e36] hover:bg-[#1a7a44] text-white'}`}>
                   {loading ? '…' : 'Search'}
                 </button>
-                {(query || statusFilter) && (
-                  <button onClick={() => { setQuery(''); setStatusFilter(''); loadMembers(1, '', '') }}
-                    className="text-gray-400 hover:text-gray-600 px-3 text-sm border border-gray-200 rounded-lg">
+                {hasFilters && (
+                  <button type="button" onClick={clearFilters}
+                    className="text-gray-500 hover:text-gray-700 px-3 text-sm border border-gray-200 rounded-lg">
                     Clear
                   </button>
                 )}
               </div>
-              {/* Status filter */}
-              <div className="flex gap-2">
-                {(['', 'COMPLETED', 'PENDING'] as const).map(sf => (
-                  <button key={sf} onClick={() => handleStatusFilter(sf)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors
-                      ${statusFilter === sf
-                        ? sf === 'COMPLETED' ? 'bg-green-600 text-white border-green-600'
-                          : sf === 'PENDING' ? 'bg-amber-500 text-white border-amber-500'
-                          : 'bg-[#155e36] text-white border-[#155e36]'
-                        : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}>
-                    {sf === '' ? '👥 All' : sf === 'COMPLETED' ? '✅ Paid' : '⏳ Pending'}
-                  </button>
-                ))}
+
+              {/* Filters */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="m-class" className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Class</label>
+                  <select id="m-class" value={draft.classBatch} onChange={e => applyNow({ classBatch: e.target.value })}
+                    className="rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c]">
+                    <option value="">All classes</option>
+                    {CLASS_BATCH_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="m-group" className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Group</label>
+                  <select id="m-group" value={draft.group} onChange={e => applyNow({ group: e.target.value })}
+                    className="rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c]">
+                    <option value="">All groups</option>
+                    {GROUP_OPTIONS.map(g => <option key={g} value={g}>{g}</option>)}
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1 col-span-2 sm:col-span-1">
+                  <label htmlFor="m-location" className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Location</label>
+                  <input id="m-location" type="text" placeholder="e.g. Chennai" value={draft.location}
+                    onChange={e => setDraft(d => ({ ...d, location: e.target.value }))}
+                    className="rounded-lg border border-gray-300 px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c]" />
+                </div>
+                <div className="flex flex-col gap-1 col-span-2">
+                  <span id="m-amount" className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Amount (₹)</span>
+                  <div className="flex items-center gap-1.5" role="group" aria-labelledby="m-amount">
+                    <input type="number" min={0} inputMode="numeric" placeholder="Min" aria-label="Minimum amount"
+                      value={draft.minAmount} onChange={e => setDraft(d => ({ ...d, minAmount: e.target.value }))}
+                      className="w-full min-w-0 rounded-lg border border-gray-300 px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c]" />
+                    <span className="text-gray-400 text-sm">–</span>
+                    <input type="number" min={0} inputMode="numeric" placeholder="Max" aria-label="Maximum amount"
+                      value={draft.maxAmount} onChange={e => setDraft(d => ({ ...d, maxAmount: e.target.value }))}
+                      className="w-full min-w-0 rounded-lg border border-gray-300 px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c]" />
+                  </div>
+                </div>
               </div>
-            </div>
+
+              {/* Payment status + sort */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex gap-2">
+                  {(['', 'COMPLETED', 'PENDING'] as const).map(sf => (
+                    <button type="button" key={sf} onClick={() => applyNow({ paymentStatus: sf })}
+                      aria-pressed={applied.paymentStatus === sf}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors
+                        ${applied.paymentStatus === sf
+                          ? sf === 'COMPLETED' ? 'bg-green-600 text-white border-green-600'
+                            : sf === 'PENDING' ? 'bg-amber-500 text-white border-amber-500'
+                            : 'bg-[#155e36] text-white border-[#155e36]'
+                          : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`}>
+                      {sf === '' ? '👥 All' : sf === 'COMPLETED' ? '✅ Paid' : '⏳ Pending'}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="m-sort" className="text-xs font-medium text-gray-500">Sort by</label>
+                  <select id="m-sort" value={applied.sortBy}
+                    onChange={e => {
+                      const sortBy = e.target.value as MemberSortField
+                      // Dates and amounts usually want biggest/newest first; text starts at A.
+                      applyNow({ sortBy, sortDir: sortBy === 'createdAt' || sortBy === 'contributionAmount' ? 'desc' : 'asc' })
+                    }}
+                    className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#c9a84c]">
+                    {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                  <button type="button"
+                    onClick={() => applyNow({ sortDir: applied.sortDir === 'asc' ? 'desc' : 'asc' })}
+                    aria-label={`Sort direction: ${applied.sortDir === 'asc' ? 'ascending' : 'descending'}. Click to reverse.`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#155e36]/40 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#155e36] hover:bg-[#e8f5ee]">
+                    {applied.sortDir === 'asc' ? '↑' : '↓'} {dirLabel(applied.sortBy, applied.sortDir)}
+                  </button>
+                </div>
+              </div>
+            </form>
 
             {/* Table header */}
             {members.length > 0 && (
-              <div className="hidden md:grid grid-cols-[40px_2fr_1fr_1fr_1fr_1fr_1fr_80px] gap-3 px-4 py-2 bg-gray-50 border-b border-gray-100 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+              <div className="hidden md:grid grid-cols-[36px_2fr_1.2fr_1.2fr_0.8fr_1fr_1fr_64px] gap-3 px-4 py-2 bg-gray-50 border-b border-gray-100 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                 <span>#</span>
                 <span>Name / Phone</span>
                 <span>Class · Group</span>
-                <span className="text-center">Adults</span>
-                <span className="text-center">Kids</span>
+                <span>Location</span>
+                <span className="text-center">Adults / Kids</span>
                 <span className="text-right">Amount</span>
                 <span className="text-center">Payment</span>
                 <span className="text-center">Edit</span>
@@ -354,7 +486,7 @@ export default function DashboardPage() {
               <div className="divide-y divide-gray-50">
                 {members.map((m, i) => (
                   <div key={m.phoneNumber}
-                    className={`grid grid-cols-[1fr_auto] md:grid-cols-[40px_2fr_1fr_1fr_1fr_1fr_1fr_80px] gap-3 px-4 py-3 items-center hover:bg-[#f8fdf9] transition-colors
+                    className={`grid grid-cols-[1fr_auto] md:grid-cols-[36px_2fr_1.2fr_1.2fr_0.8fr_1fr_1fr_64px] gap-3 px-4 py-3 items-center hover:bg-[#f8fdf9] transition-colors
                       ${i % 2 === 0 ? '' : 'bg-gray-50/50'}`}>
                     {/* Serial number */}
                     <div className="hidden md:block text-xs text-gray-400 font-mono">{(page - 1) * 50 + i + 1}</div>
@@ -362,19 +494,25 @@ export default function DashboardPage() {
                     <div>
                       <p className="font-medium text-gray-900 text-sm">{m.name}</p>
                       <p className="text-xs text-gray-400 font-mono">{m.phoneNumber}</p>
+                      {/* Mobile: class, group and location under the name */}
+                      <p className="md:hidden text-xs text-gray-500 mt-0.5">
+                        {m.classBatch}{m.group ? ` · ${m.group}` : ''}{m.location ? ` · 📍 ${m.location}` : ''}
+                      </p>
                     </div>
                     {/* Class · Group */}
                     <div className="hidden md:block">
                       <p className="text-xs text-gray-700">{m.classBatch}</p>
                       {m.group && <span className="text-xs bg-[#e8f5ee] text-[#155e36] rounded px-1.5 py-0.5 font-semibold">{m.group}</span>}
                     </div>
-                    {/* Adults */}
-                    <div className="hidden md:flex justify-center">
-                      <span className="text-sm font-semibold text-gray-800">{m.numberOfAdults}</span>
+                    {/* Location */}
+                    <div className="hidden md:block min-w-0">
+                      {m.location
+                        ? <p className="text-xs text-gray-700 truncate" title={m.location}>{m.location}</p>
+                        : <p className="text-xs text-gray-300">—</p>}
                     </div>
-                    {/* Kids */}
+                    {/* Adults / Kids */}
                     <div className="hidden md:flex justify-center">
-                      <span className="text-sm font-semibold text-gray-800">{m.numberOfKids}</span>
+                      <span className="text-sm font-semibold text-gray-800">{m.numberOfAdults} / {m.numberOfKids}</span>
                     </div>
                     {/* Amount */}
                     <div className="hidden md:block text-right">
@@ -498,6 +636,11 @@ export default function DashboardPage() {
                   <label className="text-xs font-semibold text-gray-600">Profession</label>
                   <input value={form.profession ?? ''} onChange={set('profession')} className={inp()} />
                 </div>
+              </div>
+              <div className="flex flex-col gap-1">
+                <label htmlFor="edit-location" className="text-xs font-semibold text-gray-600">Location</label>
+                <input id="edit-location" value={form.location ?? ''} onChange={set('location')} maxLength={200}
+                  placeholder="Chennai, Bengaluru, Dubai…" className={inp()} />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">

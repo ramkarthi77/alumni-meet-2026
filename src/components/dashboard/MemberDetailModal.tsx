@@ -97,6 +97,8 @@ export default function MemberDetailModal({
               <Row label="Class / Batch" value={
                 <Badge color="green">{member.classBatch}</Badge>
               } />
+              <Row label="Group"    value={member.group    || <span className="text-gray-400">—</span>} />
+              <Row label="Location" value={member.location || <span className="text-gray-400">—</span>} />
               <Row label="Adults" value={<span>{member.numberOfAdults} adult{member.numberOfAdults === 1 ? '' : 's'}</span>} />
               <Row label="Kids"   value={<span>{member.numberOfKids} kid{member.numberOfKids === 1 ? '' : 's'}</span>} />
               <Row label="Payment Status" value={

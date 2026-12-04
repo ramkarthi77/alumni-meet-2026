@@ -13,6 +13,7 @@ export interface Member {
   dateOfBirth?: string | null
   marriageAnniversary?: string | null
   profession?: string | null
+  location?: string | null
   createdAt: string
   updatedAt: string
 }

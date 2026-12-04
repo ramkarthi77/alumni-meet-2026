@@ -43,7 +43,9 @@ export const config = {
   matcher: [
     '/organizer/dashboard/:path*',
     '/organizer/members/:path*',
+    '/organizer/expenses/:path*',
     '/api/dashboard/:path*',
+    '/api/expenses/:path*',
     '/api/export/:path*',
     // Individual member routes (PATCH, DELETE, GET by phone) — auth in handler too,
     // but middleware adds a second layer for organizer-only paths.
